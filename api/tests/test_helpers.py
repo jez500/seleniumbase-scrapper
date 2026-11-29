@@ -539,6 +539,37 @@ class TestExtractPublishedTime(unittest.TestCase):
         self.assertEqual(result, '2023-01-15')
 
 
+class TestExtraHttpHeaders(unittest.TestCase):
+    """Test parsing of the extra-http-headers parameter"""
+
+    def test_empty_value_returns_no_headers(self):
+        self.assertEqual(helpers.parse_extra_http_headers(''), {})
+        self.assertEqual(helpers.parse_extra_http_headers(None), {})
+
+    def test_simple_headers(self):
+        self.assertEqual(
+            helpers.parse_extra_http_headers('X-API-Key:123456;X-Auth-Token:abcdef'),
+            {'X-API-Key': '123456', 'X-Auth-Token': 'abcdef'},
+        )
+
+    def test_cookie_header_keeps_its_pairs(self):
+        headers = helpers.parse_extra_http_headers('Cookie:a=1; b=2;X-Test:yes')
+        self.assertEqual(headers, {'Cookie': 'a=1; b=2', 'X-Test': 'yes'})
+
+    def test_cookie_value_with_colon(self):
+        headers = helpers.parse_extra_http_headers('Cookie:a=x:y; b=%7B%22k%22%3A1%7D')
+        self.assertEqual(headers, {'Cookie': 'a=x:y; b=%7B%22k%22%3A1%7D'})
+
+    def test_split_cookie_header(self):
+        cookies, other = helpers.split_cookie_header({'Cookie': 'a=1; b=2', 'X-Test': 'yes'})
+        self.assertEqual(cookies, [('a', '1'), ('b', '2')])
+        self.assertEqual(other, {'X-Test': 'yes'})
+
+    def test_split_cookie_header_skips_broken_pairs(self):
+        cookies, _ = helpers.split_cookie_header({'cookie': 'a=1; broken; =x'})
+        self.assertEqual(cookies, [('a', '1')])
+
+
 if __name__ == '__main__':
     unittest.main()
 
