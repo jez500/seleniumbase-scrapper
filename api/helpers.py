@@ -88,6 +88,47 @@ def parse_list_param(value, default=''):
     return value
 
 
+HEADER_START = re.compile(r'^\s*([A-Za-z0-9-]+)\s*:(.*)$')
+
+
+def parse_extra_http_headers(value):
+    """Parse the extra-http-headers parameter (key1:value1;key2:value2)
+
+    A Cookie header holds its own ";"-separated pairs, so a part that does
+    not start with "name:" belongs to the header before it.
+    Returns a dict of header name to value.
+    """
+    headers = {}
+    current = None
+    for part in (value or '').split(';'):
+        match = HEADER_START.match(part)
+        if match:
+            current = match.group(1)
+            headers[current] = match.group(2).strip()
+        elif current and part.strip():
+            headers[current] = f"{headers[current]}; {part.strip()}"
+    return {name: val for name, val in headers.items() if val}
+
+
+def split_cookie_header(headers):
+    """Split a Cookie header off the other headers
+
+    Returns (cookies, other_headers) where cookies is a list of
+    (name, value) pairs taken from the Cookie header.
+    """
+    cookies = []
+    other = {}
+    for name, value in headers.items():
+        if name.lower() != 'cookie':
+            other[name] = value
+            continue
+        for pair in value.split(';'):
+            cookie_name, sep, cookie_value = pair.strip().partition('=')
+            if sep and cookie_name:
+                cookies.append((cookie_name, cookie_value))
+    return cookies, other
+
+
 def extract_meta_tags(soup):
     """Extract Open Graph and Twitter meta tags"""
     meta = {}

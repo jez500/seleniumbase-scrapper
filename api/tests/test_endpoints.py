@@ -236,6 +236,38 @@ class TestArticleEndpointBasics(unittest.TestCase):
         mock_driver.quit.assert_called_once()
     
     @patch('endpoints.article.Driver')
+    def test_article_endpoint_applies_cookies_and_headers(self, mock_driver_class):
+        """Test that extra-http-headers reach the browser before the page loads"""
+        mock_driver = MagicMock()
+        mock_driver_class.return_value = mock_driver
+        mock_driver.current_url = 'https://example.com'
+        mock_driver.page_source = '<html><body>Test</body></html>'
+
+        self.client.get('/api/article', query_string={
+            'url': 'https://example.com',
+            'extra-http-headers': 'X-Test:1;Cookie:a=1; b=2',
+        })
+
+        calls = [c.args for c in mock_driver.execute_cdp_cmd.call_args_list]
+        self.assertIn(('Network.setCookie', {'name': 'a', 'value': '1', 'url': 'https://example.com'}), calls)
+        self.assertIn(('Network.setCookie', {'name': 'b', 'value': '2', 'url': 'https://example.com'}), calls)
+        self.assertIn(('Network.setExtraHTTPHeaders', {'headers': {'X-Test': '1'}}), calls)
+        names = [c[0] for c in mock_driver.method_calls]
+        self.assertLess(names.index('execute_cdp_cmd'), names.index('get'))
+
+    @patch('endpoints.article.Driver')
+    def test_article_endpoint_without_extra_headers_skips_cdp(self, mock_driver_class):
+        """Test that no CDP commands are sent without extra-http-headers"""
+        mock_driver = MagicMock()
+        mock_driver_class.return_value = mock_driver
+        mock_driver.current_url = 'https://example.com'
+        mock_driver.page_source = '<html><body>Test</body></html>'
+
+        self.client.get('/api/article?url=https://example.com')
+
+        mock_driver.execute_cdp_cmd.assert_not_called()
+
+    @patch('endpoints.article.Driver')
     def test_article_endpoint_handles_driver_exception(self, mock_driver_class):
         """Test that endpoint handles exceptions from Driver"""
         mock_driver = MagicMock()

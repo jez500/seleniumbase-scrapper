@@ -16,12 +16,36 @@ import os
 from helpers import (
     get_cache_key, get_cached_result, save_to_cache,
     parse_bool_param, parse_int_param, parse_list_param,
+    parse_extra_http_headers, split_cookie_header,
     extract_meta_tags, extract_article_content, 
     extract_text_content, extract_published_time,
     reap_abandoned_child_processes
 )
 
 logger = logging.getLogger(__name__)
+
+
+def apply_extra_http_headers(driver, url, extra_http_headers):
+    """Send extra headers with every request and set cookies in the browser
+
+    Cookies go into the browser's cookie store, so scripts on the page can
+    read them as well. Other headers are added to each request.
+    """
+    headers = parse_extra_http_headers(extra_http_headers)
+    if not headers:
+        return
+    cookies, other = split_cookie_header(headers)
+    try:
+        driver.execute_cdp_cmd('Network.enable', {})
+        for name, value in cookies:
+            driver.execute_cdp_cmd('Network.setCookie', {
+                'name': name, 'value': value, 'url': url,
+            })
+        if other:
+            driver.execute_cdp_cmd('Network.setExtraHTTPHeaders', {'headers': other})
+        logger.info(f"Applied {len(cookies)} cookie(s) and {len(other)} extra header(s)")
+    except Exception as e:
+        logger.warning(f"Failed to apply extra HTTP headers: {e}")
 
 
 def register_routes(app, cache_dir, user_scripts_dir, screenshots_dir, 
@@ -133,6 +157,7 @@ def register_routes(app, cache_dir, user_scripts_dir, screenshots_dir,
                 'user-agent': user_agent,
                 'locale': locale,
                 'timezone': timezone,
+                'extra-http-headers': extra_http_headers,
             }
             
             # Generate cache key
@@ -178,6 +203,9 @@ def register_routes(app, cache_dir, user_scripts_dir, screenshots_dir,
                 if viewport_width and viewport_height:
                     driver.set_window_size(viewport_width, viewport_height)
                 
+                # Apply extra headers and cookies before the first request
+                apply_extra_http_headers(driver, url, extra_http_headers)
+
                 # Navigate to the URL
                 driver.get(url)
                 
